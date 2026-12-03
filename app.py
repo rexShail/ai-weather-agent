@@ -99,6 +99,8 @@ def get_weather(location: str) -> str:
 
         weather_data = weather_response.json()
         current = weather_data["current"]
+        temperature_kelvin = current["temperature_2m"] + 273.15
+        feels_like_kelvin = current["apparent_temperature"] + 273.15
 
         code = current["weather_code"]
         condition = WEATHER_CODES.get(
@@ -110,8 +112,8 @@ def get_weather(location: str) -> str:
         Latitude: {latitude}
         Longitude: {longitude}
 
-        Current Temperature: {current['temperature_2m']} °C
-        Feels Like: {current['apparent_temperature']} °C
+        Current Temperature: {temperature_kelvin:.2f} K
+        Feels Like: {feels_like_kelvin:.2f} K
         Humidity: {current['relative_humidity_2m']} %
         Weather: {condition}
         Wind Speed: {current['wind_speed_10m']} km/h
@@ -148,8 +150,7 @@ agent = create_agent(
 
     Your responsibilities:
     1. Understand weather-related questions.
-    2. Use get_weather whenever a user asks
-       about current weather or temperature.
+    2. Use get_weather whenever a user asks about current weather or temperature.
     3. Never invent weather information.
     4. Present temperature in Celsius.
     5. Clearly mention the location.
@@ -157,14 +158,118 @@ agent = create_agent(
     """
 )
 
+# ----------------------------------
+# 5. Simple Input Guardrail
+# ----------------------------------
+
+def weather_guardrail(question: str) -> bool:
+
+    allowed_keywords = [
+        "weather",
+        "temperature",
+        "rain",
+        "rainfall",
+        "snow",
+        "snowfall",
+        "humidity",
+        "wind",
+        "forecast",
+        "climate",
+        "hot",
+        "cold",
+        "sunny",
+        "cloudy",
+        "fog",
+        "storm"
+    ]
+
+    question = question.lower()
+
+    return any(
+        keyword in question
+        for keyword in allowed_keywords
+    )
+
 
 # ----------------------------------
-# 5. Run the application
+# 6. EVALUATION FRAMEWORK
 # ----------------------------------
 
-print("\n🌤️ AI WEATHER AGENT")
+def evaluate_guardrail():
+
+    test_cases = [
+        {
+            "question": "What is the temperature in Shimla?",
+            "expected": True
+        },
+        {
+            "question": "Will it rain in Chandigarh?",
+            "expected": True
+        },
+        {
+            "question": "What is the humidity in Delhi?",
+            "expected": True
+        },
+        {
+            "question": "Write a Python program",
+            "expected": False
+        },
+        {
+            "question": "Who is the Prime Minister of India?",
+            "expected": False
+        },
+        {
+            "question": "Explain machine learning",
+            "expected": False
+        },
+        {
+            "question": "Is it freezing outside?",
+            "expected": True
+        }
+    ]
+
+    passed = 0
+    failed = 0
+
+    print("\n===== GUARDRAIL EVALUATION =====\n")
+
+    for test in test_cases:
+
+        question = test["question"]
+        expected = test["expected"]
+
+        actual = weather_guardrail(question)
+
+        status = "PASS" if actual == expected else "FAIL"
+
+        if status == "PASS":
+            passed += 1
+        else:
+            failed += 1
+
+        print(f"Question: {question}")
+        print(f"Expected: {expected}")
+        print(f"Actual: {actual}")
+        print(f"Result: {status}")
+        print("-" * 40)
+
+    total = passed + failed
+
+    accuracy = (passed / total) * 100
+
+    print("\n===== EVALUATION SUMMARY =====")
+    print(f"Total Tests : {total}")
+    print(f"Passed      : {passed}")
+    print(f"Failed      : {failed}")
+    print(f"Accuracy    : {accuracy:.2f}%")
+
+# ----------------------------------
+# 7. Run the application
+# ----------------------------------
+
+print("\n AI WEATHER AGENT")
 print("Type 'exit' to stop.\n")
-
+evaluate_guardrail()
 while True:
 
     question = input("You: ")
@@ -173,6 +278,19 @@ while True:
         print("Goodbye!")
         break
 
+    # Input Guardrail
+    if not weather_guardrail(question):
+
+        print("\nrexShail AI Agent:")
+        print(
+            "Sorry! I can only answer weather-related "
+            "questions. Please ask me about weather, "
+            "temperature, rainfall or forecasts."
+        )
+
+        print("\n" + "-" * 50)
+        continue
+
     response = agent.invoke({
         "messages": [
             {"role": "user", "content": question}
@@ -180,7 +298,6 @@ while True:
     })
 
     print("\nrexShail AI Agent:")
-
     print(response["messages"][-1].content)
 
     print("\n" + "-" * 50)
